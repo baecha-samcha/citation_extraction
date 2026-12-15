@@ -19,44 +19,85 @@
       .replace(/'/g, "&#039;");
   }
 
-  function toSentenceCase(title) {
+  const PROPER = new Set(("january february march april june july august september october november december "
+    + "monday tuesday wednesday thursday friday saturday sunday "
+    + "africa african america american asia asian australia australian brazil britain british canada canadian china chinese "
+    + "europe european france french german germany greek india indian indonesia iran iraq ireland irish israel italian italy "
+    + "japan japanese korea korean mexico russia russian spain spanish taiwan turkey ukraine vietnam london paris seoul tokyo "
+    + "christian islam islamic jewish muslim google microsoft apple facebook youtube wikipedia english latin i").split(" "));
+  const ACRONYMS = /^(?:API|AI|APA|DOI|HTML|CSS|JSON|URL|URI|USA|US|UK|EU|UN|WHO|NASA|DNA|RNA|HIV|AIDS|COVID-19|[A-Z]\d+|\d+[A-Z]+)$/;
+
+  // Converts all-caps or Title Case headlines. The result is shown in an editable field,
+  // because proper nouns cannot be recognised with certainty.
+  function toSentenceCase(title, properNouns) {
     const value = normalize(title);
     if (!value) return "Untitled page";
-    const words = value.split(" ");
     const letters = value.match(/[A-Za-z]/g) || [];
-    const uppercaseRatio = letters.length
-      ? letters.filter((letter) => letter === letter.toUpperCase()).length / letters.length
-      : 0;
-    if (uppercaseRatio < 0.72 || letters.length < 8) return value;
+    const allCaps = letters.length >= 8
+      && letters.filter((letter) => letter === letter.toUpperCase()).length / letters.length >= 0.72;
+    const major = (value.match(/[A-Za-z][\w'’-]*/g) || []).filter((word) => word.length >= 4).slice(1);
+    const titleCase = major.length >= 2 && major.filter((word) => /^[A-Z]/.test(word)).length / major.length >= 0.7;
+    if (!allCaps && !titleCase) return value;
 
-    return words.map((word, index) => {
-      if (/^(?:API|AI|APA|DOI|HTML|CSS|JSON|URL|URI|USA|UK|EU|UN|WHO|NASA|COVID-19|[A-Z]\d+|\d+[A-Z]+)$/.test(word)) return word;
-      const lowered = word.toLowerCase();
-      return index === 0
-        ? lowered.charAt(0).toUpperCase() + lowered.slice(1)
-        : lowered;
+    const keep = new Set(properNouns || []);
+    let start = true;
+    return value.split(" ").map((token) => {
+      const result = token.replace(/[A-Za-z\d][\w'’]*(?:-[\w'’]+)*/, (word) => {
+        const isStart = start;
+        start = false;
+        if (ACRONYMS.test(word)) return word;
+        if (!allCaps && (/^[A-Z\d-]{2,}s?$/.test(word) || /[a-z][A-Z]/.test(word))) return word;
+        if (!allCaps && keep.has(word)) return word;
+        const lowered = word.toLowerCase();
+        const stem = lowered.replace(/['’]s$/, "");
+        return isStart || PROPER.has(stem) ? lowered.charAt(0).toUpperCase() + lowered.slice(1) : lowered;
+      });
+      if (/[:?!.—–]["”’)]*$/.test(token) && !/^(?:vs|v|st|dr|mr|mrs|ms|no)\.$/i.test(token)) start = true;
+      return result;
     }).join(" ");
+  }
+
+  const PARTICLES = /^(?:van|von|der|den|de|del|della|di|da|dos|du|la|le|ten|ter|bin|ibn|al)$/;
+  const SUFFIXES = /^(?:Jr\.?|Sr\.?|II|III|IV)$/i;
+
+  function initialsOf(given) {
+    return given
+      .replace(/\.(?=\S)/g, ". ")
+      .split(/\s+/)
+      .map((part) => part.split("-")
+        .map((piece) => piece.replace(/[^\p{L}\p{M}]/gu, ""))
+        .filter(Boolean)
+        .map((piece) => `${piece.charAt(0).toUpperCase()}.`)
+        .join("-"))
+      .filter(Boolean)
+      .join(" ");
   }
 
   function formatPersonName(name) {
     const value = normalize(name);
-    if (!value || /[\u3131-\uD79D]/.test(value)) return value;
-    if (value.includes(",")) return value;
-    const parts = value.split(/\s+/);
-    if (parts.length < 2 || parts.length > 5) return value;
-    if (/\b(University|Institute|Ministry|Department|Agency|Association|Company|Council|Organization|Organisation|Inc\.?|Ltd\.?|Team|Staff)\b/i.test(value)) {
+    if (!value || /[\u3040-\u30ff\u3131-\uD79D\u4e00-\u9fff]/.test(value)) return value;
+    if (/\b(University|Institute|Ministry|Department|Agency|Association|Company|Council|Organization|Organisation|Foundation|Committee|Bureau|Inc\.?|Ltd\.?|Team|Staff)(?!\w)/i.test(value)) {
       return value;
     }
-    const suffixes = /^(Jr\.?|Sr\.?|II|III|IV)$/i;
-    const suffix = suffixes.test(parts[parts.length - 1]) ? parts.pop() : "";
-    const last = parts.pop();
-    const initials = parts
-      .filter(Boolean)
-      .map((part) => part.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ'-]/g, ""))
-      .filter(Boolean)
-      .map((part) => `${part.charAt(0).toUpperCase()}.`)
-      .join(" ");
-    return `${last}, ${initials}${suffix ? `, ${suffix}` : ""}`.trim();
+    let last;
+    let given;
+    let suffix = "";
+    if (value.includes(",")) {
+      const pieces = value.split(/\s*,\s*/).filter(Boolean);
+      if (pieces.length > 1 && SUFFIXES.test(pieces[pieces.length - 1])) suffix = pieces.pop();
+      if (pieces.length !== 2) return value;
+      [last, given] = pieces;
+    } else {
+      const parts = value.split(/\s+/);
+      if (parts.length < 2 || parts.length > 6) return value;
+      if (SUFFIXES.test(parts[parts.length - 1])) suffix = parts.pop();
+      if (parts.length < 2) return value;
+      let split = parts.length - 1;
+      while (split > 1 && PARTICLES.test(parts[split - 1])) split -= 1;
+      last = parts.slice(split).join(" ");
+      given = parts.slice(0, split).join(" ");
+    }
+    return `${last}, ${initialsOf(given)}${suffix ? `, ${suffix}` : ""}`.trim();
   }
 
   function formatAuthors(authors) {
@@ -72,7 +113,7 @@
     if (formatted.length === 1) return formatted[0];
     if (formatted.length === 2) return `${formatted[0]}, & ${formatted[1]}`;
     if (formatted.length > 20) {
-      return `${formatted.slice(0, 19).join(", ")}, ... ${formatted[formatted.length - 1]}`;
+      return `${formatted.slice(0, 19).join(", ")}, . . . ${formatted[formatted.length - 1]}`;
     }
     return `${formatted.slice(0, -1).join(", ")}, & ${formatted[formatted.length - 1]}`;
   }
@@ -106,33 +147,47 @@
     return Boolean(authorText && websiteName && comparable(authorText) === comparable(websiteName));
   }
 
+  function doiUrl(doi) {
+    const value = normalize(doi).replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "");
+    return value ? `https://doi.org/${value}` : "";
+  }
+
+  function withPeriod(markup, text) {
+    return /[.!?]["”’]?$/.test(text) ? markup : `${markup}.`;
+  }
+
   function buildParts(data, html) {
+    const safe = (text) => html ? escapeHTML(text) : text;
+    const italic = (text) => html ? `<i>${escapeHTML(text)}</i>` : `*${text}*`;
     const authors = formatAuthors(data.authors || data.author);
-    const date = formatDate(data.date);
-    const title = toSentenceCase(data.title);
+    const journal = normalize(data.journal);
+    const date = journal && data.date?.year ? String(data.date.year) : formatDate(data.date);
+    const title = normalize(data.title) || "Untitled page";
     const website = normalize(data.websiteName);
     const url = normalize(data.url);
-    const titlePart = html ? `<i>${escapeHTML(title)}</i>` : `*${title}*`;
-    const parts = [];
+    const titlePart = withPeriod(journal ? safe(title) : italic(title), title);
+    const parts = authors
+      ? [withPeriod(safe(authors), authors), `(${safe(date)}).`, titlePart]
+      : [titlePart, `(${safe(date)}).`];
 
-    if (authors) {
-      const authorText = /[.!?]$/.test(authors) ? authors : `${authors}.`;
-      parts.push(html ? escapeHTML(authorText) : authorText);
-      parts.push(`(${html ? escapeHTML(date) : date}).`);
-      parts.push(`${titlePart}.`);
-    } else {
-      parts.push(`${titlePart}.`);
-      parts.push(`(${html ? escapeHTML(date) : date}).`);
+    if (journal) {
+      const volume = normalize(data.volume);
+      const issue = normalize(data.issue);
+      const pages = normalize(data.pages).replace(/(\d)\s*[-–—]\s*(?=[A-Za-z]?\d)/g, "$1–");
+      let source = italic(journal);
+      if (volume) source += `, ${italic(volume)}`;
+      if (issue) source += `${volume ? "" : ", "}(${safe(issue)})`;
+      if (pages) source += `, ${safe(pages)}`;
+      parts.push(`${source}.`);
+    } else if (website && !shouldOmitWebsiteName(data.authors || data.author, website)) {
+      parts.push(withPeriod(safe(website), website));
     }
-    if (website && !shouldOmitWebsiteName(data.authors || data.author, website)) {
-      parts.push(`${html ? escapeHTML(website) : website}.`);
-    }
-    if (data.includeRetrievalDate) {
-      const retrieval = formatRetrievalDate(data.accessedDate);
-      parts.push(`Retrieved ${html ? escapeHTML(retrieval) : retrieval}, from ${html ? escapeHTML(url) : url}`);
-    } else if (url) {
-      parts.push(html ? escapeHTML(url) : url);
-    }
+
+    const doi = doiUrl(data.doi);
+    if (doi) parts.push(safe(doi));
+    else if (url && data.includeRetrievalDate) {
+      parts.push(`Retrieved ${safe(formatRetrievalDate(data.accessedDate))}, from ${safe(url)}`);
+    } else if (url) parts.push(safe(url));
     return parts.join(" ").replace(/\s+/g, " ").trim();
   }
 

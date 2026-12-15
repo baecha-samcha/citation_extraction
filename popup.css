@@ -113,3 +113,8 @@ summary { cursor: pointer; font-size: 12px; font-weight: 700; color: #46536b; }
 .debug ol { margin: 4px 0 0; padding-left: 22px; }
 .debug li { margin-bottom: 3px; overflow-wrap: anywhere; }
 .source { padding: 8px; border-radius: 5px; background: #edf1f7; white-space: pre-wrap; }
+
+fieldset { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 10px 12px 12px; border: 1px solid #dce2ec; border-radius: 8px; }
+legend { padding: 0 4px; font-size: 12px; font-weight: 700; color: #39445a; }
+.three { grid-template-columns: 1fr 1fr 1fr; }
+.row { display: flex; gap: 8px; }
