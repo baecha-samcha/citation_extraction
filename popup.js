@@ -2,7 +2,7 @@
   "use strict";
 
   const $ = (id) => document.getElementById(id);
-  const fields = ["title", "author", "date", "websiteName", "publisher", "url"];
+  const fields = ["title", "author", "date", "websiteName", "publisher", "url", "journal", "volume", "issue", "pages", "doi"];
   let extractedData = null;
   let statusTimer = null;
 
@@ -19,7 +19,7 @@
   function parseAuthorsInput(value) {
     return value.split(/\s*(?:;|\n)\s*/).map((name) => name.trim()).filter(Boolean).map((name) => {
       const existing = extractedData?.authors?.find((author) => author.name === name);
-      return existing || { name, type: /[\u3131-\uD79D]/.test(name) ? "person" : "person" };
+      return existing || { name, type: "person" };
     });
   }
 
@@ -34,6 +34,11 @@
       websiteName: $("websiteName").value.trim(),
       publisher: $("publisher").value.trim(),
       url: $("url").value.trim(),
+      journal: $("journal").value.trim(),
+      volume: $("volume").value.trim(),
+      issue: $("issue").value.trim(),
+      pages: $("pages").value.trim(),
+      doi: $("doi").value.trim(),
       accessedDate: extractedData?.accessedDate || new Date().toISOString(),
       includeRetrievalDate: $("includeRetrievalDate").checked
     };
@@ -66,12 +71,13 @@
 
   function populate(data) {
     extractedData = data;
-    $("title").value = data.title || "Untitled page";
+    $("title").value = CitationFormatter.toSentenceCase(data.title, data.properNouns);
     $("author").value = (data.authors || []).map((author) => author.name || author).join("; ");
     $("date").value = dateToInput(data.date);
     $("websiteName").value = data.websiteName || "";
     $("publisher").value = data.publisher || "";
     $("url").value = data.url || "";
+    ["journal", "volume", "issue", "pages", "doi"].forEach((id) => { $(id).value = data[id] || ""; });
     $("pageType").textContent = `Detected type: ${data.pageType || "generic webpage"}`;
     $("copy").disabled = false;
     renderDebug(data.debug || {});
@@ -158,6 +164,27 @@
     }
   }
 
+  async function lookupDoi() {
+    const doi = APAExtractor.normalizeDoi($("doi").value);
+    if (!doi) return showStatus("Enter a valid DOI first, such as 10.1000/example.", "error");
+    const requestedFor = extractedData;
+    $("lookup").disabled = true;
+    showStatus("Asking Crossref about this DOI…", "info");
+    try {
+      const work = await CrossrefClient.lookup(doi);
+      if (requestedFor !== extractedData) return;
+      const found = Object.fromEntries(Object.entries(work).filter(([, value]) => Array.isArray(value) ? value.length : value));
+      populate({ ...(extractedData || {}), ...getFormData(), ...found, properNouns: extractedData?.properNouns });
+      showStatus(work.type === "journal-article"
+        ? "Filled from Crossref. Compare it with the article."
+        : `Filled from Crossref, but this is a ${work.type || "non-journal item"}. Adjust the format yourself.`, "success");
+    } catch (error) {
+      showStatus(`Crossref lookup failed: ${error.message}`, "error");
+    } finally {
+      $("lookup").disabled = false;
+    }
+  }
+
   async function copyCitation() {
     const data = getFormData();
     const plain = CitationFormatter.formatAPA7Plain(data);
@@ -189,6 +216,8 @@
     updatePreview();
   });
   $("copy").addEventListener("click", copyCitation);
+  $("lookup").addEventListener("click", lookupDoi);
+  $("citationForm").addEventListener("submit", (event) => event.preventDefault());
   $("reextract").addEventListener("click", extract);
 
   chrome.storage.local.get({ includeRetrievalDate: false }, (settings) => {

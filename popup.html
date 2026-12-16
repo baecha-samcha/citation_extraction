@@ -21,6 +21,7 @@
     <form id="citationForm">
       <label>Title
         <textarea id="title" rows="2" autocomplete="off"></textarea>
+        <span class="hint">Check capitals in proper nouns.</span>
       </label>
       <label>Author
         <textarea id="author" rows="2" autocomplete="off"></textarea>
@@ -40,6 +41,30 @@
       <label>URL
         <textarea id="url" rows="2" autocomplete="off" spellcheck="false"></textarea>
       </label>
+      <fieldset>
+        <legend>Journal article</legend>
+        <span class="hint">Leave Journal empty to cite this page as a webpage.</span>
+        <label>Journal
+          <input id="journal" type="text" autocomplete="off">
+        </label>
+        <div class="grid three">
+          <label>Volume
+            <input id="volume" type="text" autocomplete="off">
+          </label>
+          <label>Issue
+            <input id="issue" type="text" autocomplete="off">
+          </label>
+          <label>Pages
+            <input id="pages" type="text" autocomplete="off">
+          </label>
+        </div>
+        <label>DOI
+          <span class="row">
+            <input id="doi" type="text" autocomplete="off" spellcheck="false">
+            <button id="lookup" class="secondary" type="button">Fill from Crossref</button>
+          </span>
+        </label>
+      </fieldset>
       <label class="checkbox">
         <input id="includeRetrievalDate" type="checkbox">
         Include retrieval date
@@ -59,6 +84,8 @@
     </details>
   </main>
   <script src="citationFormatter.js"></script>
+  <script src="extractor.js"></script>
+  <script src="crossref.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
